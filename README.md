@@ -40,7 +40,7 @@ Der Knopf «💬 Feedback» öffnet ein externes, anonymes Formular bei Tally (F
 
 ## Akkordprojekt: Erweiterungen (17.12.2026)
 - **Rhythmus der rechten Hand:** Das Rhythmus-System zeigt jetzt alle Akkordtöne (nicht nur einen Ton). Gespielt wurden sie schon vorher alle.
-- **E-Bass Klang:** Neu «Zupfbass» (gezupfte Saite, Karplus-Strong, wird im Browser berechnet, kein Sample nötig) und Standard. Der alte Synthesizer-Klang bleibt unter «E-Bass Klang» wählbar (`S.bnsnd`: `pluck` oder `synth`; `Eng.bassPluck`, `Eng.bassSynth`).
+- **E-Bass Klang:** Standard ist jetzt der **Klavierklang** (derselbe Klang wie die Stimmen, nur tiefer, läuft über den Bass-Regler). Wählbar bleiben «Zupfbass» (gezupfte Saite, Karplus-Strong, im Browser berechnet) und der alte Synthesizer-Klang (`S.bnsnd`: `piano`, `pluck` oder `synth`; `Eng.bassPiano`, `Eng.bassPluck`, `Eng.bassSynth`).
 - **Gezielt üben:** In den Liedern lassen sich ein oder mehrere Takte antippen. Beim nächsten Start läuft nur diese Auswahl in der Schleife. «Alle Takte» hebt die Auswahl auf.
 - **Hörübungen:** Im Tab «Dreiklänge» gibt es unter «Zusatz: Hören» zwei freiwillige Übungen (Dur oder Moll; alle vier Arten). Sie zählen nicht fürs Ziel (`genHear`, `ak_h1`, `ak_h2`).
 - **Liedtext:** Jede Liedseite hat eine Karte «Liedtext zum Mitsingen». Texte werden in `AKTEXT` (Lied-Id als Schlüssel) eingetragen; Akkorde optional in eckigen Klammern vor der Silbe (`[Am]Text`). Es sind absichtlich keine Liedtexte enthalten (Urheberrecht). Die Lehrperson kann einen Text auch auf dem Gerät einfügen; er wird nur lokal gespeichert.
