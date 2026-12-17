@@ -400,20 +400,35 @@ const Eng={ctx:null,run:null,
     const d=Math.min(Math.max(dur,.3),1.8);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.45*(vol||.7),t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+d);
     o1.connect(g);o2.connect(g2).connect(g);g.connect(voice!=null&&this.vg[voice]?this.vg[voice]:this.mg);o1.start(t);o2.start(t);o1.stop(t+d+.05);o2.stop(t+d+.05);this.reg(g,[o1,o2],t+d+.05)},
   /* E-Bass: gezupfter Saitenklang (Sägezahn + Tiefpass-Hüllkurve + Sub), eine Oktave über dem Notenwert, damit er auch auf kleinen Lautsprechern hörbar ist */
-  bass(t,m,dur){return(S.bnsnd==='synth'?this.bassSynth:this.bassPluck).call(this,t,m,dur)},
+  bass(t,m,dur){const k=S.bnsnd||'piano';return(k==='synth'?this.bassSynth:k==='pluck'?this.bassPluck:this.bassPiano).call(this,t,m,dur)},
+  /* Bass mit dem Klavierklang (wie die Stimmen, nur tiefer), läuft über den Bass-Regler */
+  bassPiano(t,m,dur){const c=this.ctx,f=440*Math.pow(2,(m+12-69)/12),o1=c.createOscillator(),o2=c.createOscillator(),g=c.createGain(),g2=c.createGain(),d=Math.min(Math.max(dur,.3),1.8);
+    o1.type='triangle';o1.frequency.value=f;o2.type='sine';o2.frequency.value=f*2;g2.gain.value=.35;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.45*.9,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    o1.connect(g);o2.connect(g2).connect(g);g.connect(this.bg);o1.start(t);o2.start(t);o1.stop(t+d+.05);o2.stop(t+d+.05);this.reg(g,[o1,o2],t+d+.05)},
   /* Zupfbass: gezupfte Saite (Karplus-Strong, als Klang einmal je Tonhöhe berechnet) + weicher Grundton, kein Sample nötig */
-  bassPluck(t,m,dur){const c=this.ctx,f=440*Math.pow(2,(m+12-69)/12),d=Math.min(Math.max(dur,.25),2.4);
-    if(!this.pk)this.pk={};const key=Math.round(m*100)+'_'+c.sampleRate;let b=this.pk[key];
-    if(!b){const sr=c.sampleRate,N=Math.max(2,Math.round(sr/f)),len=Math.floor(sr*2.6),buf=c.createBuffer(1,len,sr),x=buf.getChannelData(0),ring=new Float32Array(N);
-      let prev=0,mean=0;for(let i=0;i<N;i++){prev=prev*.6+(Math.random()*2-1)*.4;ring[i]=prev;mean+=prev}mean/=N;for(let i=0;i<N;i++)ring[i]-=mean;
-      let p=0,pk=0;const dec=.9985,w=2*Math.PI*(sr/N)/sr;
-      for(let i=0;i<len;i++){const q=(p+1)%N,v=ring[p];ring[p]=.5*(ring[p]+ring[q])*dec;p=q;x[i]=v+.55*Math.sin(w*i)*Math.exp(-i/(sr*.45))}
+  bassPluck(t,m,dur){const c=this.ctx,f=440*Math.pow(2,(m+12-69)/12),d=Math.min(Math.max(dur,.3),2.6);
+    if(!this.pk)this.pk={};const key='v2_'+Math.round(m*100)+'_'+c.sampleRate;let b=this.pk[key];
+    if(!b){const sr=c.sampleRate,N=Math.max(4,Math.round(sr/f)),len=Math.floor(sr*3),buf=c.createBuffer(1,len,sr),x=buf.getChannelData(0),ring=new Float32Array(N);
+      /* Anzupfen mit dem Finger: dreieckige Auslenkung bei 1/5 der Saite (weich, wenige hohe Obertöne), dazu eine Spur Rauschen */
+      const pos=Math.max(1,Math.floor(N*.2));let mean=0;
+      for(let i=0;i<N;i++){const v=(i<pos?i/pos:(N-i)/(N-pos))+(Math.random()*2-1)*.04;ring[i]=v;mean+=v}
+      mean/=N;for(let i=0;i<N;i++)ring[i]-=mean;
+      for(let k=0;k<2;k++){let pr=ring[N-1];for(let i=0;i<N;i++){const v=.5*ring[i]+.5*pr;pr=ring[i];ring[i]=v}}   // weicher machen
+      let p=0,pk=0;const dec=.9993-Math.min(.0012,f/200000);   // tiefe Töne klingen länger
+      for(let i=0;i<len;i++){const q=(p+1)%N,v=ring[p];ring[p]=.5*(ring[p]+ring[q])*dec;p=q;x[i]=v}
       for(let i=0;i<len;i++)pk=Math.max(pk,Math.abs(x[i]));for(let i=0;i<len;i++)x[i]/=pk;
       b={buf,rate:(sr/N)/f};this.pk[key]=b}
-    const src=c.createBufferSource(),g=c.createGain(),fl=c.createBiquadFilter();src.buffer=b.buf;src.playbackRate.value=b.rate;
-    fl.type='lowpass';fl.frequency.value=2200;fl.Q.value=.5;
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.85,t+.004);g.gain.setValueAtTime(.85,t+Math.max(.1,d-.09));g.gain.exponentialRampToValueAtTime(.0001,t+d);
-    src.connect(fl).connect(g);g.connect(this.bg);src.start(t);src.stop(t+d+.05);this.reg(g,[src],t+d+.05)},
+    const src=c.createBufferSource(),g=c.createGain(),fl=c.createBiquadFilter(),bd=c.createBiquadFilter(),ns=c.createBufferSource(),ng=c.createGain();
+    src.buffer=b.buf;src.playbackRate.value=b.rate;
+    fl.type='lowpass';fl.frequency.value=Math.min(1800,f*9);fl.Q.value=.4;     // dunkler, runder Ton
+    bd.type='peaking';bd.frequency.value=Math.min(240,Math.max(90,f*1.5));bd.gain.value=4;bd.Q.value=.8;   // Korpus
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+.006);g.gain.setValueAtTime(.9,t+Math.max(.1,d-.1));g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    src.connect(fl).connect(bd).connect(g);g.connect(this.bg);src.start(t);src.stop(t+d+.05);
+    /* kurzes Fingergeräusch beim Anzupfen */
+    if(!this.fn){const n=Math.floor(c.sampleRate*.04),fb=c.createBuffer(1,n,c.sampleRate),fd=fb.getChannelData(0);for(let i=0;i<n;i++)fd[i]=(Math.random()*2-1)*Math.pow(1-i/n,2);this.fn=fb}
+    ns.buffer=this.fn;const nf=c.createBiquadFilter();nf.type='bandpass';nf.frequency.value=Math.min(900,f*5);nf.Q.value=1;ng.gain.value=.12;ns.connect(nf).connect(ng).connect(this.bg);ns.start(t);ns.stop(t+.05);
+    this.reg(g,[src,ns],t+d+.05)},
   bassSynth(t,m,dur){const c=this.ctx,f=440*Math.pow(2,(m+12-69)/12),o1=c.createOscillator(),o2=c.createOscillator(),fl=c.createBiquadFilter(),g=c.createGain(),g2=c.createGain(),d=Math.min(Math.max(dur,.18),2.2);
     o1.type='sawtooth';o1.frequency.value=f;o2.type='sine';o2.frequency.value=f;g2.gain.value=.9;
     fl.type='lowpass';fl.Q.value=2.5;fl.frequency.setValueAtTime(Math.min(3000,f*14),t);fl.frequency.exponentialRampToValueAtTime(Math.max(260,f*3),t+.22);
@@ -1102,8 +1117,8 @@ function bnDrums(X,b0,bpb,sw){for(let k=0;k<bpb;k++){const t=b0+k*X.spb,t2=b0+(k
 function bnBass(X,b0,seg,bm){const root=36+(((seg.c.r%12)+12)%12),iv=[0,seg.c.minor?3:4,7,seg.c.dom7?10:9],unit=bm==='whole'?4:bm==='half'?2:1;
   for(let k=0;k<seg.d-1e-6;k+=unit){const d=Math.min(unit,seg.d-k),t=b0+(seg.b+k)*X.spb,n=root+(bm==='walk'?iv[Math.round(k)%4]:0);X.add(t,()=>Eng.bass(t,n,d*.9*X.spb))}}
 /* Auswahl «Bass: ganze / halbe Noten / Walking Bass» */
-const BNSND={pluck:'Zupfbass (natürlicher)',synth:'Synthesizer (alter Klang)'};
-function bnBassSel(){const el=html('<div style="margin:6px 0"></div>'),draw=()=>{el.innerHTML='<div class="small muted">E-Bass spielt</div><div class="chips">'+Object.keys(BLBM).map(k=>`<span class="pill ${bnBmGet()===k?'on':''}" data-v="${k}">${BLBM[k]}</span>`).join('')+'</div><div class="small muted">E-Bass Klang</div><div class="chips">'+Object.keys(BNSND).map(k=>`<span class="pill ${(S.bnsnd||'pluck')===k?'on':''}" data-k="${k}">${BNSND[k]}</span>`).join('')+'</div>'};
+const BNSND={piano:'Klavierklang (wie die Stimmen)',pluck:'Zupfbass',synth:'Synthesizer (alter Klang)'};
+function bnBassSel(){const el=html('<div style="margin:6px 0"></div>'),draw=()=>{el.innerHTML='<div class="small muted">E-Bass spielt</div><div class="chips">'+Object.keys(BLBM).map(k=>`<span class="pill ${bnBmGet()===k?'on':''}" data-v="${k}">${BLBM[k]}</span>`).join('')+'</div><div class="small muted">E-Bass Klang</div><div class="chips">'+Object.keys(BNSND).map(k=>`<span class="pill ${(S.bnsnd||'piano')===k?'on':''}" data-k="${k}">${BNSND[k]}</span>`).join('')+'</div>'};
   el.onclick=e=>{const p=e.target.closest('[data-v]'),q=e.target.closest('[data-k]');if(q){S.bnsnd=q.dataset.k;save();draw();if(Eng.ctx){const t=Eng.ctx.currentTime+.05;Eng.bass(t,41,.5);Eng.bass(t+.55,48,.5)}return}if(!p)return;S.bnbm=p.dataset.v;save();draw()};draw();return el}
 
 /* ================= Blues-Projekt ================= */
