@@ -400,7 +400,21 @@ const Eng={ctx:null,run:null,
     const d=Math.min(Math.max(dur,.3),1.8);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.45*(vol||.7),t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+d);
     o1.connect(g);o2.connect(g2).connect(g);g.connect(voice!=null&&this.vg[voice]?this.vg[voice]:this.mg);o1.start(t);o2.start(t);o1.stop(t+d+.05);o2.stop(t+d+.05);this.reg(g,[o1,o2],t+d+.05)},
   /* E-Bass: gezupfter Saitenklang (Sägezahn + Tiefpass-Hüllkurve + Sub), eine Oktave über dem Notenwert, damit er auch auf kleinen Lautsprechern hörbar ist */
-  bass(t,m,dur){const c=this.ctx,f=440*Math.pow(2,(m+12-69)/12),o1=c.createOscillator(),o2=c.createOscillator(),fl=c.createBiquadFilter(),g=c.createGain(),g2=c.createGain(),d=Math.min(Math.max(dur,.18),2.2);
+  bass(t,m,dur){return(S.bnsnd==='synth'?this.bassSynth:this.bassPluck).call(this,t,m,dur)},
+  /* Zupfbass: gezupfte Saite (Karplus-Strong, als Klang einmal je Tonhöhe berechnet) + weicher Grundton, kein Sample nötig */
+  bassPluck(t,m,dur){const c=this.ctx,f=440*Math.pow(2,(m+12-69)/12),d=Math.min(Math.max(dur,.25),2.4);
+    if(!this.pk)this.pk={};const key=Math.round(m*100)+'_'+c.sampleRate;let b=this.pk[key];
+    if(!b){const sr=c.sampleRate,N=Math.max(2,Math.round(sr/f)),len=Math.floor(sr*2.6),buf=c.createBuffer(1,len,sr),x=buf.getChannelData(0),ring=new Float32Array(N);
+      let prev=0,mean=0;for(let i=0;i<N;i++){prev=prev*.6+(Math.random()*2-1)*.4;ring[i]=prev;mean+=prev}mean/=N;for(let i=0;i<N;i++)ring[i]-=mean;
+      let p=0,pk=0;const dec=.9985,w=2*Math.PI*(sr/N)/sr;
+      for(let i=0;i<len;i++){const q=(p+1)%N,v=ring[p];ring[p]=.5*(ring[p]+ring[q])*dec;p=q;x[i]=v+.55*Math.sin(w*i)*Math.exp(-i/(sr*.45))}
+      for(let i=0;i<len;i++)pk=Math.max(pk,Math.abs(x[i]));for(let i=0;i<len;i++)x[i]/=pk;
+      b={buf,rate:(sr/N)/f};this.pk[key]=b}
+    const src=c.createBufferSource(),g=c.createGain(),fl=c.createBiquadFilter();src.buffer=b.buf;src.playbackRate.value=b.rate;
+    fl.type='lowpass';fl.frequency.value=2200;fl.Q.value=.5;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.85,t+.004);g.gain.setValueAtTime(.85,t+Math.max(.1,d-.09));g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    src.connect(fl).connect(g);g.connect(this.bg);src.start(t);src.stop(t+d+.05);this.reg(g,[src],t+d+.05)},
+  bassSynth(t,m,dur){const c=this.ctx,f=440*Math.pow(2,(m+12-69)/12),o1=c.createOscillator(),o2=c.createOscillator(),fl=c.createBiquadFilter(),g=c.createGain(),g2=c.createGain(),d=Math.min(Math.max(dur,.18),2.2);
     o1.type='sawtooth';o1.frequency.value=f;o2.type='sine';o2.frequency.value=f;g2.gain.value=.9;
     fl.type='lowpass';fl.Q.value=2.5;fl.frequency.setValueAtTime(Math.min(3000,f*14),t);fl.frequency.exponentialRampToValueAtTime(Math.max(260,f*3),t+.22);
     g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.42,t+.008);g.gain.exponentialRampToValueAtTime(.17,t+.12);g.gain.setValueAtTime(.17,t+Math.max(.13,d-.12));g.gain.exponentialRampToValueAtTime(.0001,t+d);
@@ -919,7 +933,16 @@ function akEin(m,redraw){
   m.append(chordQuiz({id:'ak_q3',title:'Übung 3: Septakkorde',desc:'Dur-Akkord plus kleine Septime: 4 Töne.',gen:gen7,onDone:redraw}));
   const ok=['ak_q1','ak_q2','ak_q3'].every(akPass);
   m.append(html(`<div class="card" style="${ok?'':'opacity:.8'}"><b>${ok?'✓ Alle Übungen geschafft.':'Ziel: alle drei Übungen mit mindestens '+CONFIG.pass+' %.'}</b> ${ok?'Weiter mit 🔄 Umkehrungen.':''}</div>`));
+  m.append(html('<h3 style="margin:18px 4px 6px">Zusatz: Hören</h3><p class="small muted" style="margin:0 4px 8px">Du hörst einen Akkord (zuerst zusammen, dann nacheinander) und sagst, welche Art es ist. Diese Übungen sind freiwillig und zählen nicht fürs Ziel oben.</p>'));
+  m.append(mcQuiz({id:'ak_h1',title:'Hören 1: Dur oder Moll?',desc:'Dur klingt hell und fröhlich, Moll dunkel und ernst.',n:6,gen:()=>genHear(['dur','moll'])}));
+  m.append(mcQuiz({id:'ak_h2',title:'Hören 2: alle vier Arten',desc:'Dur, Moll, vermindert (gespannt) oder übermässig (schwebend).',n:6,gen:()=>genHear(['dur','moll','dim','aug'])}));
 }
+
+/* Hörübung: Akkord hören und die Art bestimmen */
+function genHear(types){const t=rnd(types),r=Math.floor(Math.random()*12),n=chNotes(r,t,0,60);
+  return{q:'Welche Art von Dreiklang hörst du?',opts:types.map(x=>CTYPE[x].txt),ans:types.indexOf(t),fixed:true,auto:true,
+    play:()=>{Eng.ensure();Eng.stop();const t0=Eng.ctx.currentTime+.05;n.forEach(p=>Eng.tone(t0,p,1.6,.6));n.forEach((p,i)=>Eng.tone(t0+2+i*.45,p,.9,.6))},
+    exp:`Das war ${chFull(r,t)} (${CTYPE[t].feel}).`}}
 
 function akInv(m,redraw){
   m.append(html(`<div class="card"><h3>Grundstellung und Umkehrung</h3><p>In der <b>Grundstellung</b> liegt der <b>Grundton ganz unten</b>: z. B. C-Dur = c1 – e1 – g1.</p>
@@ -935,6 +958,22 @@ function akInv(m,redraw){
 }
 
 /* ----- Lieder ----- */
+/* Liedtext zum Mitsingen. Texte hier unter der Lied-Id eintragen (nur Texte, für die die Rechte vorliegen), z. B. AKTEXT.himalaya='Zeile 1\nZeile 2'.
+   Akkorde optional in eckigen Klammern direkt vor der Silbe: «[Am]Zeile». Ohne Eintrag kann die Lehrperson den Text auf dem Gerät einfügen (wird nur auf diesem Gerät gespeichert). */
+const AKTEXT={};
+const lyrEsc=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function lyrHtml(t){return t.split('\n').map(l=>{if(!l.trim())return'<div style="height:.8em"></div>';
+  const parts=[];l.replace(/(?:\[([^\]]*)\])?([^\[]*)/g,(a,c,x)=>{if(a)parts.push([c||'',x])});
+  return'<div style="display:flex;flex-wrap:wrap;align-items:flex-end;margin:2px 0;line-height:1.35">'+parts.map(([c,x])=>`<span style="display:inline-flex;flex-direction:column;white-space:pre"><span style="font-size:13px;font-weight:700;color:var(--ind);min-height:17px">${lyrEsc(c)}</span><span>${lyrEsc(x)||'&nbsp;'}</span></span>`).join('')+'</div>'}).join('')}
+function lyricsCard(sg){
+  const get=()=>((S.lyr||{})[sg.id])??AKTEXT[sg.id]??'';
+  const card=html(`<div class="card"><div class="row sp"><h3 style="margin:0">📝 Liedtext zum Mitsingen</h3><button class="btn sec" data-a="ed" style="min-height:34px">✏️ Text bearbeiten</button></div><div class="lyr" style="margin-top:8px"></div><div class="edt" style="display:none;margin-top:8px"><textarea style="width:100%;min-height:160px;font:inherit;padding:8px;border:1.5px solid var(--line);border-radius:10px" placeholder="Liedtext hier einfügen. Akkorde optional in eckigen Klammern, z. B. [Am]Text"></textarea><div class="small muted" style="margin:4px 0 8px">Der Text wird nur auf diesem Gerät gespeichert.</div><div class="row"><button class="btn" data-a="sv">Speichern</button><button class="btn sec" data-a="rs">Auf Standard zurücksetzen</button></div></div></div>`);
+  const view=$('.lyr',card),ed=$('.edt',card),ta=$('textarea',card);
+  const draw=()=>{const t=get();view.innerHTML=t.trim()?lyrHtml(t):'<div class="small muted">Noch kein Text eingetragen. Mit «Text bearbeiten» kann die Lehrperson den Liedtext einfügen.</div>'};draw();
+  card.onclick=e=>{const a=e.target.dataset.a;if(a==='ed'){ta.value=get();ed.style.display=ed.style.display==='none'?'':'none'}
+    if(a==='sv'){S.lyr=S.lyr||{};S.lyr[sg.id]=ta.value;save();ed.style.display='none';draw()}
+    if(a==='rs'){if(S.lyr)delete S.lyr[sg.id];save();ta.value=get();draw()}};
+  return card}
 const CHD=(c,r,t,n)=>({c,r,t,n});
 const SG=(ch,bass,d)=>({ch,bass,d});
 const AKSONGS=[
@@ -991,6 +1030,7 @@ function akSong(m,sg,back){
   m.append(html(`<div class="card"><h2>${sg.title}</h2><div class="muted">Tonart ${sg.key} · Schwierigkeit: ${AKL[sg.lvl]} · Tempo ${sg.bpm} BPM</div>
     <p style="margin:10px 0 0"><b>Akkordfolge</b> (ein Takt = 4 Schläge, wird wiederholt): ${bars.map(b=>`<span class="pill" style="min-height:30px;padding:2px 10px">${segTxt(b)}</span>`).join(' → ')}</p>
     <p style="margin:8px 0 0"><b>Rhythmus:</b> ${sg.rhythm}</p>${ytLink(sg.yt)}</div>`));
+  m.append(lyricsCard(sg));
   m.append(html('<h3 style="margin:16px 4px 6px">🎹 Die Akkorde</h3>'));
   chs.forEach(ch=>{const lh=[];bars.forEach(b=>b.segs.filter(s=>s.ch.c===ch.c).forEach(s=>b.bass.forEach(x=>{if(!x[3]&&x[0]>=s.b-1e-6&&x[0]<s.b+s.d-1e-6&&!lh.includes(x[2]))lh.push(x[2])})));
     const kb=keyboard({},Math.min(...ch.n,...lh)-2,Math.max(...ch.n)+2),mp={};ch.n.forEach(n=>mp[n]=AKCOL[0]);lh.forEach(n=>mp[n]=AKCOL[1]);kb.paint(mp);
@@ -1005,21 +1045,24 @@ function akSong(m,sg,back){
   const chart=html(`<div class="card"><div class="small muted" style="margin-bottom:6px">Tippe auf Start. Nach dem Einzähler läuft die Akkordfolge, bis du auf Stopp tippst. Die Akkorde leuchten auf. Pro Hand wählst du: <b>hören</b> (der Ton läuft mit) und <b>mitspielen</b> (die Tasten werden gezeigt, du spielst selbst). Du kannst beides einzeln ein- und ausschalten.</div><div class="row stick"><button class="btn" data-a="go">▶ Start</button></div>
     <div class="ctl"></div><div class="status small" style="margin:6px 0;min-height:20px"></div>
     <div class="ach" style="display:grid;grid-template-columns:repeat(${Math.min(4,bars.length)},1fr);gap:8px;margin:6px 0">${bars.map((b,i)=>`<div class="acell" data-i="${i}" style="border:2px solid var(--line);border-radius:10px;padding:6px;background:#fff"><div class="small muted">Takt ${i+1}</div><div style="display:flex;gap:2px;margin-top:4px">${b.segs.map(s=>`<div class="aseg" style="flex:${s.d};border-radius:6px;padding:6px 2px;text-align:center;font-weight:700;background:#f4f5fb">${s.ch.c}</div>`).join('')}</div></div>`).join('')}</div>
+    <div class="small muted" style="margin:0 0 8px">🔁 <b>Gezielt üben:</b> Tippe auf einen oder mehrere Takte. Beim nächsten Start laufen nur diese Takte in der Schleife. <button class="btn sec" data-a="selclr" style="min-height:30px;padding:2px 10px">Alle Takte</button></div>
     <div class="kbp"></div>${sg.swing?'<div class="row" style="margin-top:8px"><button class="btn sec" data-a="s0">▶ Achtel gerade</button><button class="btn sec" data-a="s1">▶ Achtel swing</button></div>':''}</div>`);
   const ctl=controls({bpm:sg.bpm,max:sg.bpm>120?200:140,toggles:[['click','Klick',true],['rh','Rechte Hand hören',true],['rhp','Rechte Hand mitspielen',true],['lh','Linke Hand hören',lhReq],['lhp','Linke Hand mitspielen',lhReq],['drum','Schlagzeug',false],['eb','E-Bass',false]],onChange:()=>kb.paint({})});
   $('.ctl',chart).append(ctl.el);$('.ctl',chart).append(bnBassSel());
   const allN=bars.flatMap(b=>[...b.rh.flatMap(x=>x[2].n),...b.bass.map(x=>x[2])]);
   const kb=keyboard({},Math.min(...allN)-2,Math.max(...allN)+2);$('.kbp',chart).append(kb.el);
   const evOf=(v,id)=>{const b=bars[+id.slice(1)];return v===0?b.rh.flatMap(([t,d,ch])=>ch.n.map(p=>({b:sw(t),d,p}))):b.bass.map(([t,d,p])=>({b:t,d,p}))};
-  const ids=[];for(let r=0;r<60;r++)bars.forEach((_,i)=>ids.push('b'+i));   // läuft «endlos», bis Stopp
+  const sel=new Set();   // gewählte Takte zum gezielten Üben (leer = alle Takte)
+  const mkIds=()=>{const q=sel.size?[...sel].sort((a,b)=>a-b):bars.map((_,i)=>i),rep=Math.ceil(60*bars.length/q.length),r=[];for(let k=0;k<rep;k++)q.forEach(i=>r.push('b'+i));return r};   // läuft «endlos», bis Stopp
+  let ids=mkIds();
   const rb={},rsys=[];
   bars.forEach((b,i)=>{const evs=[];let t=0;
     const gap=to=>{let g=to-t;while(g>1e-6){const u=g>=2?2:g>=1?1:g>=.5?.5:g;evs.push({b:t,d:u,p:null});t+=u;g-=u}};
-    b.rh.slice().sort((x,y)=>x[0]-y[0]).forEach(([st,d])=>{gap(st);evs.push({b:st,d,p:71});t=st+d});gap(4);
+    b.rh.slice().sort((x,y)=>x[0]-y[0]).forEach(([st,d,chd])=>{gap(st);evs.push({b:st,d,p:chd.n[0],ch:chd.n.slice()});t=st+d});gap(4);
     rb['r'+i]={ch:b.segs.map(x=>[x.b,x.ch.c]),v:[evs]}});
   for(let i=0;i<bars.length;i+=4)rsys.push(bars.slice(i,i+4).map((_,k)=>'r'+(i+k)));
   const rsc=renderScore({bars:rb,systems:rsys,flat:false,bpb:4,voices:[{label:'Rhythmus',color:'#4F46E5'}],voiceLabel:true,colorNotes:true,events:(id,v)=>rb[id].v[0],words:false});rsc.el.classList.add('nonames');
-  const rcard=html('<div class="card" style="padding:8px"><div class="small muted" style="margin:0 0 4px">Rhythmus der rechten Hand (läuft mit dem Metronom mit)</div></div>');rcard.append(rsc.el);chart.querySelector('.ach').before(rcard);
+  const rcard=html('<div class="card" style="padding:8px"><div class="small muted" style="margin:0 0 4px">Rhythmus und Töne der rechten Hand (alle Akkordtöne, läuft mit dem Metronom mit)</div></div>');rcard.append(rsc.el);chart.querySelector('.ach').before(rcard);
   const lb={},lsys=[];
   bars.forEach((b,i)=>{const evs=[];let t=0;const prev=bars[(i+bars.length-1)%bars.length],pt=prev.bass.find(x=>x[3]),bs=b.bass.slice().sort((x,y)=>x[0]-y[0]);
     const gap=to=>{let g=to-t;while(g>1e-6){const u=g>=2?2:g>=1?1:g>=.5?.5:g;evs.push({b:t,d:u,p:null});t+=u;g-=u}};
@@ -1030,13 +1073,16 @@ function akSong(m,sg,back){
   const lsc=renderScore({bars:lb,systems:lsys,flat:sg.id==='jack'||sg.id==='x'?'full':false,bpb:4,bass:true,voices:[{label:'Linke Hand',color:'#16a34a'}],voiceLabel:true,colorNotes:true,events:(id,v)=>lb[id].v[0],words:false});lsc.follow=false;
   const lcard=html(`<div class="card" style="padding:8px"><div class="small muted" style="margin:0 0 4px">Noten der linken Hand (Bassschlüssel, Töne ${[...new Set(bars.flatMap(b=>b.bass.map(x=>nameOf(x[2]))))].join(', ')})</div></div>`);lcard.append(lsc.el);rcard.after(lcard);
   const cells=[...chart.querySelectorAll('.acell')],status=$('.status',chart),go=$('[data-a=go]',chart);let on=false;
+  const paintSel=()=>cells.forEach((c,i)=>{c.style.background=sel.has(i)?'#e0e7ff':'#fff';c.style.cursor='pointer'});paintSel();
   const clear=()=>{cells.forEach(c=>{c.style.borderColor='var(--line)';c.querySelectorAll('.aseg').forEach(s=>s.style.background='#f4f5fb')});kb.paint({})};
   chart.onclick=e=>{const a=e.target.dataset.a;
-    if(a==='go'){if(on){Eng.stop();return}Eng.ensure();on=true;go.textContent='■ Stopp';
+    const ce=e.target.closest('.acell');if(ce){const i=+ce.dataset.i;sel.has(i)?sel.delete(i):sel.add(i);paintSel();return}
+    if(a==='selclr'){sel.clear();paintSel();return}
+    if(a==='go'){if(on){Eng.stop();return}Eng.ensure();on=true;go.textContent='■ Stopp';ids=mkIds();
       Eng.play({bpm:ctl.st.bpm,bpb:4,seq:ids,events:evOf,audible:[ctl.st.rh,ctl.st.lh],click:ctl.st.click,
-        extra:X=>{const bm=bnBmGet();for(let r=0;r<60;r++)bars.forEach((b,i)=>{const b0=X.t0+(r*bars.length+i)*4*X.spb;if(ctl.st.drum)bnDrums(X,b0,4,!!sg.swing);if(ctl.st.eb)b.segs.forEach(s=>bnBass(X,b0,{b:s.b,d:s.d,c:{r:s.ch.r,minor:s.ch.t==='moll',dom7:s.ch.t==='dom7'}},bm))})},
+        extra:X=>{const bm=bnBmGet();ids.forEach((id,sl)=>{const b=bars[+id.slice(1)],b0=X.t0+sl*4*X.spb;if(ctl.st.drum)bnDrums(X,b0,4,!!sg.swing);if(ctl.st.eb)b.segs.forEach(s=>bnBass(X,b0,{b:s.b,d:s.d,c:{r:s.ch.r,minor:s.ch.t==='moll',dom7:s.ch.t==='dom7'}},bm))})},
         onFrame:f=>{if(f.counting){status.textContent='Einzähler: '+f.countBeat;rsc.count(f.countBeat);rsc.hideCursor();lsc.hideCursor();return}
-          rsc.count(null);const bi=f.slot%bars.length,b=bars[bi];rsc.cursor('r'+bi,f.bb);lsc.cursor('l'+bi,f.bb);status.textContent='Takt '+(bi+1)+' von '+bars.length+' · Schlag '+(Math.floor(f.bb)+1);
+          rsc.count(null);const bi=+f.id.slice(1),b=bars[bi];rsc.cursor('r'+bi,f.bb);lsc.cursor('l'+bi,f.bb);status.textContent='Takt '+(bi+1)+' von '+bars.length+' · Schlag '+(Math.floor(f.bb)+1);
           cells.forEach((c,i)=>{c.style.borderColor=i===bi?'var(--ind)':'var(--line)';c.querySelectorAll('.aseg').forEach((s,j)=>{const sgm=b.segs[j];s.style.background=(i===bi&&f.bb>=sgm.b&&f.bb<sgm.b+sgm.d)?'#c7d2fe':'#f4f5fb'})});
           {const mp={};if(ctl.st.rhp){const r=b.rh.filter(x=>x[0]<=f.bb+1e-6&&f.bb<x[0]+x[1]-1e-6).pop();if(r)r[2].n.forEach(n=>mp[n]=AKCOL[0])}
             if(ctl.st.lhp){const bs=b.bass.filter(x=>x[0]<=f.bb+1e-6).pop();if(bs)mp[bs[2]]=AKCOL[1]}kb.paint(mp)}},
@@ -1056,8 +1102,9 @@ function bnDrums(X,b0,bpb,sw){for(let k=0;k<bpb;k++){const t=b0+k*X.spb,t2=b0+(k
 function bnBass(X,b0,seg,bm){const root=36+(((seg.c.r%12)+12)%12),iv=[0,seg.c.minor?3:4,7,seg.c.dom7?10:9],unit=bm==='whole'?4:bm==='half'?2:1;
   for(let k=0;k<seg.d-1e-6;k+=unit){const d=Math.min(unit,seg.d-k),t=b0+(seg.b+k)*X.spb,n=root+(bm==='walk'?iv[Math.round(k)%4]:0);X.add(t,()=>Eng.bass(t,n,d*.9*X.spb))}}
 /* Auswahl «Bass: ganze / halbe Noten / Walking Bass» */
-function bnBassSel(){const el=html('<div style="margin:6px 0"></div>'),draw=()=>{el.innerHTML='<div class="small muted">E-Bass spielt</div><div class="chips">'+Object.keys(BLBM).map(k=>`<span class="pill ${bnBmGet()===k?'on':''}" data-v="${k}">${BLBM[k]}</span>`).join('')+'</div>'};
-  el.onclick=e=>{const p=e.target.closest('[data-v]');if(!p)return;S.bnbm=p.dataset.v;save();draw()};draw();return el}
+const BNSND={pluck:'Zupfbass (natürlicher)',synth:'Synthesizer (alter Klang)'};
+function bnBassSel(){const el=html('<div style="margin:6px 0"></div>'),draw=()=>{el.innerHTML='<div class="small muted">E-Bass spielt</div><div class="chips">'+Object.keys(BLBM).map(k=>`<span class="pill ${bnBmGet()===k?'on':''}" data-v="${k}">${BLBM[k]}</span>`).join('')+'</div><div class="small muted">E-Bass Klang</div><div class="chips">'+Object.keys(BNSND).map(k=>`<span class="pill ${(S.bnsnd||'pluck')===k?'on':''}" data-k="${k}">${BNSND[k]}</span>`).join('')+'</div>'};
+  el.onclick=e=>{const p=e.target.closest('[data-v]'),q=e.target.closest('[data-k]');if(q){S.bnsnd=q.dataset.k;save();draw();if(Eng.ctx){const t=Eng.ctx.currentTime+.05;Eng.bass(t,41,.5);Eng.bass(t+.55,48,.5)}return}if(!p)return;S.bnbm=p.dataset.v;save();draw()};draw();return el}
 
 /* ================= Blues-Projekt ================= */
 const BLBPM=90;   // Grundtempo aller Blues-Übungen
@@ -1957,7 +2004,7 @@ render();
 <script>if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(function(){});}</script>
 <script>
 /* Feedback: öffnet das anonyme Tally-Formular (App, Version und Gerät werden mitgegeben, keine Personendaten) */
-function openAppFeedback(){var q=new URLSearchParams({app:'pianolevels',version:'2026-11-25',geraet:(navigator.userAgent||'').slice(0,120)});window.open('https://tally.so/r/GeR9re?'+q.toString(),'_blank','noopener');}
+function openAppFeedback(){var q=new URLSearchParams({app:'pianolevels',version:'2026-12-17',geraet:(navigator.userAgent||'').slice(0,120)});window.open('https://tally.so/r/GeR9re?'+q.toString(),'_blank','noopener');}
 
 /* ===== Zurück-Geste (Handy): ein Schritt zurück statt App schliessen ===== */
 (function(){
