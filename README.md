@@ -37,3 +37,10 @@ firebase deploy --only hosting
 
 ## Feedback
 Der Knopf «💬 Feedback» öffnet ein externes, anonymes Formular bei Tally (Fehler, Wünsche, Inhalte). Nur dann werden Angaben gesendet – zusammen mit App-Name, Version und Gerätetyp. Namen werden nicht abgefragt.
+
+## Akkordprojekt: Erweiterungen (17.12.2026)
+- **Rhythmus der rechten Hand:** Das Rhythmus-System zeigt jetzt alle Akkordtöne (nicht nur einen Ton). Gespielt wurden sie schon vorher alle.
+- **E-Bass Klang:** Neu «Zupfbass» (gezupfte Saite, Karplus-Strong, wird im Browser berechnet, kein Sample nötig) und Standard. Der alte Synthesizer-Klang bleibt unter «E-Bass Klang» wählbar (`S.bnsnd`: `pluck` oder `synth`; `Eng.bassPluck`, `Eng.bassSynth`).
+- **Gezielt üben:** In den Liedern lassen sich ein oder mehrere Takte antippen. Beim nächsten Start läuft nur diese Auswahl in der Schleife. «Alle Takte» hebt die Auswahl auf.
+- **Hörübungen:** Im Tab «Dreiklänge» gibt es unter «Zusatz: Hören» zwei freiwillige Übungen (Dur oder Moll; alle vier Arten). Sie zählen nicht fürs Ziel (`genHear`, `ak_h1`, `ak_h2`).
+- **Liedtext:** Jede Liedseite hat eine Karte «Liedtext zum Mitsingen». Texte werden in `AKTEXT` (Lied-Id als Schlüssel) eingetragen; Akkorde optional in eckigen Klammern vor der Silbe (`[Am]Text`). Es sind absichtlich keine Liedtexte enthalten (Urheberrecht). Die Lehrperson kann einen Text auch auf dem Gerät einfügen; er wird nur lokal gespeichert.
